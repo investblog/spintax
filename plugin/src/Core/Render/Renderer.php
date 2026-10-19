@@ -181,7 +181,7 @@ class Renderer {
 		if ( ! $this->bypass_cache ) {
 			$cached = $this->cache->get( $template_id, $context_hash );
 			if ( null !== $cached ) {
-				return $cached;
+				return $this->finish_verbatim( $cached, empty( $parent_ctx ) );
 			}
 		}
 
@@ -206,7 +206,9 @@ class Renderer {
 		}
 
 		try {
-			$output = $this->process_template( $raw, $runtime_vars, $context, $locale );
+			// Spans stay encoded through the cache: a body cached while nested is served to a page
+			// that renders it alone, and the other way round.
+			$output = $this->process_template_encoded( $raw, $runtime_vars, $context, $locale );
 
 			// Cache store — unless the expansion allowance ran out somewhere in this render.
 			// A truncated body must not be served from cache: the key carries no trace of the
@@ -223,7 +225,7 @@ class Renderer {
 				$this->deps->record_dependencies( $template_id, $this->rendered_ids );
 			}
 
-			return $output;
+			return $this->finish_verbatim( $output, $is_top_level );
 		} catch ( \RuntimeException $e ) {
 			$this->log_error( sprintf( 'Render error for template %d: %s', $template_id, $e->getMessage() ) );
 			return '';
@@ -242,6 +244,44 @@ class Renderer {
 	 * @return string Processed and sanitised HTML.
 	 */
 	public function process_template( string $raw, array $runtime_vars = array(), ?RenderContext $context = null, string $locale = '' ): string {
+		$outermost = null === $this->expansion_budget;
+		$output    = $this->process_template_encoded( $raw, $runtime_vars, $context, $locale );
+
+		return $this->finish_verbatim( $output, $outermost );
+	}
+
+	/**
+	 * The last step of a whole render: decode the `/! … !/` spans (spintax-js#92, ADR 0001), then
+	 * sanitise again, because a span's content has not been through Stage 11 yet.
+	 *
+	 * Only the outermost render decodes. An `#include` body is rendered, post-processed and
+	 * sanitised as a document of its own here, and then post-processed again as part of its
+	 * parent; decoding it on the way in would let the parent's post-process edit a span. A text
+	 * without a span is returned as it is, so nothing changes for a template without one.
+	 *
+	 * @param string $text      Rendered text, spans still encoded.
+	 * @param bool   $outermost Whether this is the end of the whole render.
+	 * @return string
+	 */
+	private function finish_verbatim( string $text, bool $outermost ): string {
+		if ( ! $outermost ) {
+			return $text;
+		}
+		$decoded = Parser::decode_verbatim( $text );
+
+		return $decoded === $text ? $text : wp_kses_post( $decoded );
+	}
+
+	/**
+	 * {@see process_template()} with the spans still encoded.
+	 *
+	 * @param string                $raw          Raw spintax markup.
+	 * @param array<string, string> $runtime_vars Runtime variables.
+	 * @param RenderContext|null    $context      Render context (created if null).
+	 * @param string                $locale       Render locale.
+	 * @return string
+	 */
+	private function process_template_encoded( string $raw, array $runtime_vars = array(), ?RenderContext $context = null, string $locale = '' ): string {
 		$context = $context ?? new RenderContext( $this->settings->get_global_variables() );
 
 		// The outermost call owns the expansion allowance; a nested one inherits it.

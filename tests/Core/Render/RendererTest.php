@@ -166,6 +166,30 @@ class RendererTest extends \WP_UnitTestCase {
 	}
 
 	// =========================================================================
+	// Verbatim spans (spintax-js#92)
+	// =========================================================================
+
+	public function test_verbatim_span_is_kept_and_still_sanitised(): void {
+		$renderer = new Renderer( new Parser( static fn( int $min, int $max ): int => $min ) );
+		$result   = $renderer->process_template( 'see /!{a|b} <script>x</script>!/ ok' );
+
+		// Kept as written, but the content reaches Stage 11 like any other text.
+		$this->assertSame( 'See {a|b} x ok', $result );
+	}
+
+	public function test_verbatim_span_in_an_include_is_decoded_once_and_cached_encoded(): void {
+		$child    = $this->make_template( 'verbatim-child', '/!a ,b!/' );
+		$parent   = $this->make_template( 'Verbatim Parent', "See:\n#include \"verbatim-child\"" );
+		$renderer = new Renderer( new Parser( static fn( int $min, int $max ): int => $min ) );
+
+		// The parent's post-process does not reach into the body's span ("a, b").
+		$this->assertSame( "See:\na ,b", $renderer->render( $parent ) );
+		// The body was cached while nested; served alone it is still decoded.
+		$this->assertSame( 'a ,b', $renderer->render( $child ) );
+		$this->assertSame( "See:\na ,b", $renderer->render( $parent ) );
+	}
+
+	// =========================================================================
 	// Nested templates
 	// =========================================================================
 

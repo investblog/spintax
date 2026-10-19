@@ -362,7 +362,7 @@ class Renderer {
 		$text = $this->resolve_nested( $text, $context );
 
 		// Stage 10: Post-process.
-		$text = $this->parser->post_process( $text );
+		$text = $this->parser->post_process( $text, $locale );
 
 		// Stage 11: Sanitize HTML.
 		$text = wp_kses_post( $text );

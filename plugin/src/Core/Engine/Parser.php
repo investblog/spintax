@@ -1260,9 +1260,13 @@ class Parser {
 		);
 
 		// 10. Capitalise after block-level HTML tags.
-		// Covers p, h1-h6, li, blockquote, div, td, th.
+		// Covers p, h1-h6, li, blockquote, div, td, th. The /i is for the tag name (<P>, <LI>) only;
+		// the letter is pinned case-sensitive with (?-i:…). PCRE2 10.45 made a caseless \p{Ll} match
+		// every cased letter, as Perl does, so under a bare /i the titlecase digraph ǅ (U+01C5) became
+		// Ǆ on a PHP linked against PCRE2 10.45+ and stayed ǅ on an older one. Pinned, the class means
+		// lower case on every PCRE2 (corpus postprocess/titlecase-letter-after-block-tag-is-kept).
 		$text = preg_replace_callback(
-			'/(<\/?(?:p|h[1-6]|li|blockquote|div|td|th)[^>]*>' . $lead . ')(\p{Ll})/ui',
+			'/(<\/?(?:p|h[1-6]|li|blockquote|div|td|th)[^>]*>' . $lead . ')((?-i:\p{Ll}))/ui',
 			static fn( array $m ): string => $m[1] . $upper( $m[2] ),
 			$text
 		);

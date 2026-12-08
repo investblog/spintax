@@ -2,6 +2,15 @@
 
 All notable changes to the Spintax WordPress plugin, newest first. The WordPress.org listing (`plugin/readme.txt`) carries only the most recent releases, because the directory shows at most 5,000 characters of changelog; this file is the complete history. Upgrade notices live in `plugin/readme.txt`.
 
+## 3.3.0
+* **Engine catch-up: the built-in engine is back in step with `spintax/core` 0.14.2.** The same changes, locked by the shared cross-engine corpus.
+* **New: a verbatim span, `/! … !/`.** Whatever sits between the delimiters is printed exactly as written: no spintax inside, no `%variables%`, no `#include`, and the punctuation and capitalisation pass leaves it alone — for a file path, a code sample or a brace that must stay a brace. The first `!/` closes a span, `/!!/` is removed, an unclosed `/!` is plain text. Output escaping still applies: a span cannot carry a `<script>` past it. Spans work in Settings global variables and in the attributes of a `[spintax]` shortcode written inside a template; a `/# … #/` comment in a global value is now removed, as in a template. The template editor sees nothing inside a span and warns about an unclosed `/!`.
+* **Fix: a dot that starts a word is not a sentence end.** `and .NET` rendered `and. NET`, `the .apk file` rendered `the. Apk file`. A token that begins with a dot (`.NET`, `.gitignore`, `.env.local`, `.xlsx`, `.5`) is now left alone. The accepted cost: `end .Next` is no longer repaired to `end. Next`. **Rendered text changes for these shapes.**
+* **Fix: Turkish and Azerbaijani sentences open on `İ`.** Under a `tr` or `az` locale (the site's, or a template's own) a sentence that starts with `i` is capitalised to `İ`, not `I`; a dotless `ı` still becomes `I`. **Rendered text changes for these shapes.**
+* **Fix: a bare `https://` stays whole.** `(https://)` rendered `(https: //)`. A `//` scheme with nothing after it is now kept as a URL; `mailto:` and `tel:` still need an address.
+* **Fix: a titlecase letter after a block tag no longer depends on the server's PCRE2.** On PHP linked against PCRE2 10.45 or later, `<p>ǅivot</p>` rendered as `<p>Ǆivot</p>`; it is `<p>ǅivot</p>` on every server now. Only the 31 titlecase letters were affected (Serbo-Croatian digraphs such as ǅ and Greek capitals with a subscript iota).
+* Tests: +5 since 3.2.0 (729 PHPUnit); the shared cross-engine corpus stands at 489 cases, 478 of them asserted against this engine.
+
 ## 3.2.0
 * **Engine catch-up: the built-in engine is back in step with `spintax/core` 0.12.0.** The same changes, locked by the shared cross-engine corpus.
 * **New: Arabic plurals.** `ar` takes the six CLDR forms in order zero|one|two|few|many|other (few = 3–10, many = 11–99 of the last two digits, other = 100–102 and the like). It used to get the English two-form rule, which is ungrammatical for most counts. **A two-form `{plural}` block under an Arabic locale is now reported as the wrong number of forms** and renders as fullwidth braces until it has six.

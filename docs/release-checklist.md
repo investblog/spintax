@@ -11,7 +11,7 @@ The checklist has two tracks:
 
 ```bash
 npm run env:start
-npm run test:php       # All tests green. 724 cases as of 3.2.0 — a lower count than the last release is a red flag.
+npm run test:php       # All tests green. 729 cases as of 3.3.0 — a lower count than the last release is a red flag.
 npm run lint:php       # PHPCS 0 errors, 0 warnings.
 ```
 

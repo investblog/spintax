@@ -3,7 +3,7 @@ Contributors: 301st
 Tags: spintax, seo, woocommerce, acf, content generation
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 3.2.0
+Stable tag: 3.3.0
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -275,21 +275,21 @@ Templates and their rendered output are stored entirely within your WordPress da
 
 == Changelog ==
 
-= 3.2.0 =
-* **Engine catch-up: the built-in engine is back in step with `spintax/core` 0.12.0.** The same changes, locked by the shared cross-engine corpus.
-* **New: Arabic plurals.** `ar` takes the six CLDR forms in order zero|one|two|few|many|other (few = 3–10, many = 11–99 of the last two digits, other = 100–102 and the like). It used to get the English two-form rule, which is ungrammatical for most counts. **A two-form `{plural}` block under an Arabic locale is now reported as the wrong number of forms** and renders as fullwidth braces until it has six.
-* **Fix: a Chinese or Japanese list word joins without spaces.** A letter-only separator such as `[<lastsep="和">A|B]` was padded with spaces on both sides — right for English and Korean, wrong for scripts written without spaces between words. A separator made only of Han, Hiragana or Katakana now joins bare: `A和B`, `AおよびB`. Thai, Lao, Khmer and Myanmar separators join bare too. **Rendered text changes for these shapes.**
-* **Fix: an Arabic or Hebrew list conjunction attaches to the next word.** Under an `ar` locale (the site's, or a template's own), a separator that is exactly و or ف — under `he`, ו — keeps the space before it and none after when the next item starts with a letter of that script: `الكازينو والبث`, not `الكازينو و البث`. Before a Latin brand or a digit both spaces stay; Persian and Urdu, which write و as a word of its own, are untouched. **Rendered text changes for these shapes.**
-* **Fix: a variable or definition named only with digits works.** `#def %7% = …` and `#set %1% = …` printed the reference literally, or repeated a fragment, because PHP turned the name into an array index and merging the variable maps renumbered it. The same held for a digits-only shortcode attribute or `spintax_render()` argument on a WooCommerce product page.
-* **Fix: a sentence glued to the next one gets its space back.** The engine protects bare domains and email addresses from the spacing pass, and it was taking any `word.Word` for a domain — so `kept compact.Game categories` and `конец.Начало` stayed glued. A domain's last label must now be all lower case or all upper case. `example.com`, `ASP.NET`, `info@Example.COM` and `例子.中国` are untouched; the accepted cost is that `Yandex.Money` renders as `Yandex. Money` and `info@example.Com` is no longer treated as an address. **Rendered text changes for these shapes.**
-* **Fix: no stray space before a closing quote or bracket.** `"Is it audited? ",`, `«Как дела? »,`, `(really? )` and `title="really? "` lose that space; a quote that opens the next phrase keeps its own. **Rendered text changes for these shapes.**
-* **Fix: a long dotted chain no longer costs seconds of CPU.** Text like `a.a.a.…a.Game` made the address and domain protection restart from every label: 2,000 one-letter labels took 48 ms where they had taken 0.7. Now 0.1–0.9 ms. Ordinary text costs 2–4% more.
-* **Much faster rendering of templates with many `#def` definitions.** Three inner loops were charging the whole variable map for every definition in it. Measured on PHP 8.4, same machine: 3,200 chained definitions 8.7 s → 0.010 s, 12,800 independent ones 14.5 s → 0.021 s, and validating one cycle of 16,000 names 6.1 s → 0.163 s. Nothing a template renders changes — byte-identical across 3,000 generated definition-graph documents, with six deliberate mutations proving the check can see breakage first.
-* Tests: +13 since 3.1.0 (724 PHPUnit); the shared cross-engine corpus stands at 408 cases, 398 of them asserted against this engine.
+= 3.3.0 =
+* **Engine catch-up: the built-in engine is back in step with `spintax/core` 0.14.2.** The same changes, locked by the shared cross-engine corpus.
+* **New: a verbatim span, `/! … !/`.** Whatever sits between the delimiters is printed exactly as written: no spintax inside, no `%variables%`, no `#include`, and the punctuation and capitalisation pass leaves it alone — for a file path, a code sample or a brace that must stay a brace. The first `!/` closes a span, `/!!/` is removed, an unclosed `/!` is plain text. Output escaping still applies: a span cannot carry a `<script>` past it. Spans work in Settings global variables and in the attributes of a `[spintax]` shortcode written inside a template; a `/# … #/` comment in a global value is now removed, as in a template. The template editor sees nothing inside a span and warns about an unclosed `/!`.
+* **Fix: a dot that starts a word is not a sentence end.** `and .NET` rendered `and. NET`, `the .apk file` rendered `the. Apk file`. A token that begins with a dot (`.NET`, `.gitignore`, `.env.local`, `.xlsx`, `.5`) is now left alone. The accepted cost: `end .Next` is no longer repaired to `end. Next`. **Rendered text changes for these shapes.**
+* **Fix: Turkish and Azerbaijani sentences open on `İ`.** Under a `tr` or `az` locale (the site's, or a template's own) a sentence that starts with `i` is capitalised to `İ`, not `I`; a dotless `ı` still becomes `I`. **Rendered text changes for these shapes.**
+* **Fix: a bare `https://` stays whole.** `(https://)` rendered `(https: //)`. A `//` scheme with nothing after it is now kept as a URL; `mailto:` and `tel:` still need an address.
+* **Fix: a titlecase letter after a block tag no longer depends on the server's PCRE2.** On PHP linked against PCRE2 10.45 or later, `<p>ǅivot</p>` rendered as `<p>Ǆivot</p>`; it is `<p>ǅivot</p>` on every server now. Only the 31 titlecase letters were affected (Serbo-Croatian digraphs such as ǅ and Greek capitals with a subscript iota).
+* Tests: +5 since 3.2.0 (729 PHPUnit); the shared cross-engine corpus stands at 489 cases, 478 of them asserted against this engine.
 
 Earlier releases: the complete history is in [CHANGELOG.md](https://github.com/investblog/spintax/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+
+= 3.3.0 =
+Engine catch-up with spintax/core 0.14.2. New: /! … !/ prints its contents exactly as written. Text changes: a word that starts with a dot (.NET) is no longer split, Turkish and Azerbaijani sentences open on İ, a bare https:// stays whole. No template changes needed.
 
 = 3.2.0 =
 Engine catch-up with spintax/core 0.12.0. Arabic takes six plural forms: a two-form Arabic block now needs all six. Text changes: `Yandex.Money` renders as `Yandex. Money`, no space before a closing quote or bracket, Arabic/Hebrew list conjunctions attach, CJK and Thai list words join bare.

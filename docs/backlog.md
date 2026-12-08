@@ -302,3 +302,13 @@ Also worth settling: a global `#def` is rolled once per *render*, not once per p
 4. **Global NAMES suppress the count, global VALUES could decide it.** `#set %x% = {a|b}` in a template plus a global also named `x`: the template-local `#set` wins at render, but the validator sees the name in `host_names` and stays silent instead of reporting nested brackets. Silence, never a wrong verdict. The plugin has the global values (`SettingsRepository::get_global_variables()`) and could pass them to the walk.
 5. **`walk_macro_path()` bails `opaque` on the first `{?`** even when a later reference on the same path carries `[` / `{` -- reference-order-dependent silence. Same in the sibling.
 6. **Global-variables page: the nested-brackets advice is unactionable there.** `#set %syn% = {a|b}` + `#set %msg% = {plural 2: one|%syn%}` now errors on Settings -> Spintax (correctly -- it always rendered as fullwidth braces), and the message says "extract via `#def`", which that page rejects (see the entry above). Save is not blocked. Either word the message per surface or land global `#def`.
+
+---
+
+### 3.3.0 release review -- deferred findings (2026-12-08)
+
+**Status:** 3 open -- the Gate D review of 3.3.0 (engine catch-up to `spintax/core` 0.14.x, the verbatim span) found three P2s, all fixed before the tag in `264704d`: a 24,500+ character span left every span encoded (mirrored from `spintax/core` 0.14.2), a span in a nested `[spintax]` attribute vanished, and Settings globals validated spans but rendered them raw. These P3s were deferred:
+
+1. **No cache-format version.** Cached values are now the encoded intermediate text, but `CacheManager::build_key()` and the salt did not change, and nothing flushes on upgrade. A site with a persistent object cache that DOWNGRADES to 3.2.0 serves the tokens as page text until the TTL runs out. Fix: a format constant in the cache group or key.
+2. **A second `wp_kses_post` on every cache hit** of a template that holds a span: `finish_verbatim()` decodes and sanitises again (one extra kses call per hit, measured). Before 3.3.0 a hit was a plain string return.
+3. **Made-up validator positions.** A diagnostic with no position (line 0, column 0 -- "references itself") gets one once the template holds a comment or a span: `"/# c #/\n#set %a% = %a%"` reports line 1, column 8. Mirrors `spintax/core`; the admin UI shows messages only. The "Mismatched brackets ... at line %d, col %d" text still quotes projection positions, not the author's.

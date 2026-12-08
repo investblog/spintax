@@ -161,7 +161,7 @@ class Renderer {
 
 		// Circular reference check.
 		$template_id = $post->ID;
-		$context     = $parent_ctx ?? new RenderContext( $this->settings->get_global_variables() );
+		$context     = $parent_ctx ?? new RenderContext( $this->global_variables() );
 
 		if ( $context->has_template( $template_id ) ) {
 			$this->log_error(
@@ -282,7 +282,7 @@ class Renderer {
 	 * @return string
 	 */
 	private function process_template_encoded( string $raw, array $runtime_vars = array(), ?RenderContext $context = null, string $locale = '' ): string {
-		$context = $context ?? new RenderContext( $this->settings->get_global_variables() );
+		$context = $context ?? new RenderContext( $this->global_variables() );
 
 		// The outermost call owns the expansion allowance; a nested one inherits it.
 		$outermost = null === $this->expansion_budget;
@@ -682,7 +682,10 @@ class Renderer {
 					return '';
 				}
 
-				$id_or_slug = $attrs['id'] ?? $attrs['slug'] ?? '';
+				// The parent's source is projected before this pass, so a `/! … !/` written in an
+				// attribute arrives as a token. The id or slug is a name, handed to the host decoded,
+				// as an `#include` ref is (ADR 0001 rule 6).
+				$id_or_slug = Parser::decode_verbatim( (string) ( $attrs['id'] ?? $attrs['slug'] ?? '' ) );
 				if ( '' === $id_or_slug ) {
 					return '';
 				}
@@ -692,7 +695,10 @@ class Renderer {
 				$nested_vars = $attrs;
 				unset( $nested_vars['id'], $nested_vars['slug'] );
 
-				return $this->render( $id_or_slug, $nested_vars, $child_ctx );
+				// The other attributes are the template's own markup, so they enter the child with
+				// their spans intact: `with_runtime()` would strip a token whole and the span's
+				// content would vanish. See RenderContext::with_template_runtime().
+				return $this->render( $id_or_slug, array(), $child_ctx->with_template_runtime( $nested_vars ) );
 			},
 			$text
 		);
@@ -752,6 +758,19 @@ class Renderer {
 		}
 		// WordPress lowercases attribute names.
 		return array_change_key_case( $attrs, CASE_LOWER );
+	}
+
+	/**
+	 * The site-wide variables as a render reads them. They are author markup, a `#set` typed into
+	 * Settings, so each value goes through the projection a template's own `#set` gets: comments
+	 * removed, `/! … !/` spans encoded, the span range stripped outside them (spintax-js ADR 0001
+	 * rules 1–2). Projected here, at load, rather than at save: no token is ever persisted, and
+	 * globals saved before 3.3.0 need no migration.
+	 *
+	 * @return array<string, string>
+	 */
+	private function global_variables(): array {
+		return array_map( array( $this->parser, 'strip_comments' ), $this->settings->get_global_variables() );
 	}
 
 	/**

@@ -189,6 +189,45 @@ class RendererTest extends \WP_UnitTestCase {
 		$this->assertSame( "See:\na ,b", $renderer->render( $parent ) );
 	}
 
+	public function test_a_large_verbatim_span_decodes_and_leaves_the_others_decodable(): void {
+		// The token pattern once repeated a group, and PCRE spent stack per repetition: from about
+		// 24,500 characters of content the decode failed and EVERY span stayed encoded, small ones
+		// included (spintax/core 0.14.2).
+		$big      = str_repeat( 'z', 100000 );
+		$renderer = new Renderer( new Parser( static fn( int $min, int $max ): int => $min ) );
+
+		$this->assertSame( "Small {keep} and big {$big} end.", $renderer->process_template( "small /!{keep}!/ and big /!{$big}!/ end." ) );
+	}
+
+	public function test_verbatim_span_in_a_nested_shortcode_attribute_is_passed_literally(): void {
+		$this->make_template( 'verbatim-attr-child', 'Hello %foo%.' );
+		$renderer = new Renderer( new Parser( static fn( int $min, int $max ): int => $min ) );
+
+		// Was stripped whole as a token in a runtime value: "Hello.". The template's own attribute
+		// now carries its span into the child, unspun and untouched by the post-process.
+		$parent = $this->make_template( 'Verbatim Attr Parent', '[spintax slug="verbatim-attr-child" foo="/!{x|y} ,z!/"]' );
+		$this->assertSame( 'Hello {x|y} ,z.', $renderer->render( $parent ) );
+
+		// The slug is a name: a span around it is decoded and the child is found.
+		$by_span = $this->make_template( 'Verbatim Slug Parent', '[spintax slug="/!verbatim-attr-child!/" foo="z"]' );
+		$this->assertSame( 'Hello z.', $renderer->render( $by_span ) );
+
+		// Data still cannot carry a token: the same attribute in POST content is a runtime value.
+		$token = Parser::encode_verbatim( '<b>forged</b>' );
+		$this->assertSame( 'Hello ab.', do_shortcode( '[spintax slug="verbatim-attr-child" foo="a' . $token . 'b"]' ) );
+	}
+
+	public function test_verbatim_span_in_a_global_variable_renders_as_a_template_set_would(): void {
+		$token = Parser::encode_verbatim( '<b>forged</b>' );
+		update_option( OptionKeys::GLOBAL_VARIABLES, array( 'cta' => '/!{Buy|Get}!/', 'forged' => "pre{$token}post" ) );
+		$renderer = new Renderer( new Parser( static fn( int $min, int $max ): int => $min ) );
+
+		// Projected like a template's own #set: the span is kept as written...
+		$this->assertSame( 'Click {Buy|Get} now.', $renderer->process_template( 'Click %cta% now.' ) );
+		// ...and a ready-made token typed into a global is stripped, not decoded.
+		$this->assertSame( 'Value: prepost.', $renderer->process_template( 'Value: %forged%.' ) );
+	}
+
 	// =========================================================================
 	// Nested templates
 	// =========================================================================

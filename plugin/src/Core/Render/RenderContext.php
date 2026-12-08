@@ -66,7 +66,8 @@ class RenderContext {
 		$this->local_vars   = self::normalize_keys( $local_vars );
 		// Runtime values are data, so the span range comes out of them wherever they enter: a value
 		// cannot carry a ready-made `/! … !/` token past the template's own sanitising (spintax-js
-		// ADR 0001 rule 4). `with_runtime()` and every derived context come through here too.
+		// ADR 0001 rule 4). `with_runtime()` strips what it adds the same way; derived contexts are
+		// copies of an admitted one, and only `with_template_runtime()` admits a token on purpose.
 		$this->runtime_vars = array_map( array( Parser::class, 'strip_span_range' ), self::normalize_keys( $runtime_vars ) );
 		$this->call_stack   = $call_stack;
 	}
@@ -100,27 +101,47 @@ class RenderContext {
 	 * @return self
 	 */
 	public function with_local( array $local_vars ): self {
-		return new self(
-			$this->global_vars,
-			array_replace( $this->local_vars, self::normalize_keys( $local_vars ) ),
-			$this->runtime_vars,
-			$this->call_stack
-		);
+		// Derived contexts are copies: the runtime values in $this were admitted already, and
+		// re-running the constructor would strip a span a template passed on deliberately.
+		$derived             = clone $this;
+		$derived->local_vars = array_replace( $this->local_vars, self::normalize_keys( $local_vars ) );
+		return $derived;
 	}
 
 	/**
 	 * Return a new context with additional/overridden runtime variables.
 	 *
+	 * The values are data, so the span range is stripped from them on the way in.
+	 *
 	 * @param array<string, string> $vars Extra runtime variables.
 	 * @return self
 	 */
 	public function with_runtime( array $vars ): self {
-		return new self(
-			$this->global_vars,
-			$this->local_vars,
-			array_replace( $this->runtime_vars, self::normalize_keys( $vars ) ),
-			$this->call_stack
+		$derived               = clone $this;
+		$derived->runtime_vars = array_replace(
+			$this->runtime_vars,
+			array_map( array( Parser::class, 'strip_span_range' ), self::normalize_keys( $vars ) )
 		);
+		return $derived;
+	}
+
+	/**
+	 * Return a new context with runtime variables a TEMPLATE passes on: the attributes of a
+	 * `[spintax]` shortcode written in a template body, read from its projected source.
+	 *
+	 * Unlike {@see with_runtime()} these keep the span range. Their text is author markup that
+	 * already went through the projection (comments removed, spans encoded, the range stripped
+	 * everywhere else), so a token in it is a span the author wrote — stripping it would delete
+	 * the span's content, and decoding it would hand the child spintax to spin. Kept, it rides
+	 * into the child's `%var%` as a token and is decoded once, at the end of the outermost render.
+	 *
+	 * @param array<string, string> $vars Attribute values from a template's own source.
+	 * @return self
+	 */
+	public function with_template_runtime( array $vars ): self {
+		$derived               = clone $this;
+		$derived->runtime_vars = array_replace( $this->runtime_vars, self::normalize_keys( $vars ) );
+		return $derived;
 	}
 
 	/**
@@ -133,12 +154,9 @@ class RenderContext {
 	 * @return self
 	 */
 	public function for_child_render(): self {
-		return new self(
-			$this->global_vars,
-			array(), // Child has its own #set scope.
-			$this->runtime_vars,
-			$this->call_stack
-		);
+		$derived             = clone $this;
+		$derived->local_vars = array(); // Child has its own #set scope.
+		return $derived;
 	}
 
 	/**
@@ -148,12 +166,9 @@ class RenderContext {
 	 * @return self
 	 */
 	public function push_template( int $template_id ): self {
-		return new self(
-			$this->global_vars,
-			$this->local_vars,
-			$this->runtime_vars,
-			array_merge( $this->call_stack, array( $template_id ) )
-		);
+		$derived             = clone $this;
+		$derived->call_stack = array_merge( $this->call_stack, array( $template_id ) );
+		return $derived;
 	}
 
 	/**

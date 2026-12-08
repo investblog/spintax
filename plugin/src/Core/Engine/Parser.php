@@ -233,9 +233,13 @@ class Parser {
 	private const SPAN_RANGE_PATTERN = '/[\x{F0000}-\x{F1FFF}]/u';
 
 	/**
-	 * A well-formed token: U+F0000, one pair of digits U+F1000+n per code point, U+F0001.
+	 * A token: U+F0000, digits U+F1000+n, U+F0001 — well-formed when the digits pair up, one pair
+	 * per code point, which decode_verbatim() checks by length. A single possessive class, not a
+	 * repeated group `(?:[…]{2})*`: PCRE spends stack on every repetition of a group, and the group
+	 * failed (JIT stack exhausted) from about 24,500 characters of span content, which left every
+	 * span in the document encoded. The class runs in constant stack at any length.
 	 */
-	private const VERBATIM_TOKEN_PATTERN = '/\x{F0000}((?:[\x{F1000}-\x{F1FFF}]{2})*)\x{F0001}/u';
+	private const VERBATIM_TOKEN_PATTERN = '/\x{F0000}([\x{F1000}-\x{F1FFF}]*+)\x{F0001}/u';
 
 	/**
 	 * Scan author source once (spintax-js#92, ADR 0001): the next `/#` or `/!`, whichever comes
@@ -401,8 +405,12 @@ class Parser {
 		$decoded = preg_replace_callback(
 			self::VERBATIM_TOKEN_PATTERN,
 			static function ( array $m ): string {
+				// Every digit is four bytes of UTF-8, a pair is eight. An odd count is no token and
+				// stays as it is — what the paired pattern did by not matching it.
+				if ( 0 !== strlen( $m[1] ) % 8 ) {
+					return $m[0];
+				}
 				$out = '';
-				// Every digit is four bytes of UTF-8.
 				for ( $i = 0, $n = strlen( $m[1] ); $i + 8 <= $n; $i += 8 ) {
 					$high = self::code_point( substr( $m[1], $i, 4 ) ) - 0xF1000;
 					$low  = self::code_point( substr( $m[1], $i + 4, 4 ) ) - 0xF1000;
